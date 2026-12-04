@@ -1,6 +1,6 @@
 [package]
 name = "serilog-guru"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Serilog-style structured logging for Rust - log events with message templates and named properties, levels, minimum-level overrides, enrichment and console/file/memory sinks"
 license = "MIT OR Apache-2.0"

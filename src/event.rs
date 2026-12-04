@@ -1,16 +1,24 @@
 use std::collections::BTreeMap;
 
+/// Log severity, ordered from least to most severe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
+    /// The most detailed chatter.
     Verbose,
+    /// Development diagnostics.
     Debug,
+    /// Normal operational events.
     Information,
+    /// Something suspicious but not fatal.
     Warning,
+    /// Operation failed.
     Error,
+    /// The application cannot continue.
     Fatal,
 }
 
 impl Level {
+    /// Three-letter short form (VRB, DBG, INF...).
     pub fn as_str(self) -> &'static str {
         match self {
             Level::Verbose => "VRB",
@@ -22,6 +30,7 @@ impl Level {
         }
     }
 
+    /// The full Serilog name (Verbose, Debug...).
     pub fn full_name(self) -> &'static str {
         match self {
             Level::Verbose => "Verbose",
@@ -34,15 +43,21 @@ impl Level {
     }
 }
 
+/// A typed template property value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PropertyValue {
+    /// Text value.
     Str(String),
+    /// Integer value.
     Int(i64),
+    /// Floating-point value.
     Float(f64),
+    /// Boolean value.
     Bool(bool),
 }
 
 impl PropertyValue {
+    /// Renders the value for template substitution.
     pub fn to_display(&self) -> String {
         match self {
             PropertyValue::Str(text) => text.clone(),
@@ -58,6 +73,7 @@ impl PropertyValue {
         }
     }
 
+    /// The integer view, if this is an Int.
     pub fn as_i64(&self) -> Option<i64> {
         match self {
             PropertyValue::Int(value) => Some(*value),
@@ -96,17 +112,25 @@ impl From<bool> for PropertyValue {
     }
 }
 
+/// One structured log event.
 #[derive(Clone)]
 pub struct LogEvent {
+    /// Severity of the event.
     pub level: Level,
+    /// Template with placeholders substituted.
     pub rendered: String,
+    /// The original template.
     pub template: String,
+    /// The named property values.
     pub properties: BTreeMap<String, PropertyValue>,
+    /// When the event was created.
     pub timestamp_unix_ms: u128,
 }
 
 /// Renders a Serilog-style message template: `{Name}` placeholders are replaced
 /// with property values; `{{` and `}}` escape literal braces.
+/// Replaces brace-name placeholders with matching property values;
+/// unknown names stay as-is, doubled braces escape.
 pub fn render_template(template: &str, properties: &BTreeMap<String, PropertyValue>) -> String {
     let mut output = String::with_capacity(template.len());
     let characters: Vec<char> = template.chars().collect();
@@ -152,6 +176,7 @@ pub fn render_template(template: &str, properties: &BTreeMap<String, PropertyVal
     output
 }
 
+/// Collects the placeholder names from a template in order.
 pub fn extract_properties(template: &str) -> Vec<String> {
     let mut names = Vec::new();
     let characters: Vec<char> = template.chars().collect();

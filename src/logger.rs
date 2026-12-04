@@ -5,14 +5,20 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+/// Destination for rendered log events.
 pub trait Sink: Send + Sync {
+    /// Handles one event.
     fn emit(&self, event: &LogEvent);
+    /// Optional flush hook.
     fn flush(&self) {}
 }
 
+/// Writes to stdout, optionally stderr for warnings and worse.
 #[derive(Clone)]
 pub struct ConsoleSink {
+    /// Route Warning/Error/Fatal to stderr.
     pub use_stderr_for_error: bool,
+    /// Prefix each line with an ISO timestamp.
     pub format_timestamp: bool,
 }
 
@@ -48,6 +54,7 @@ impl Sink for ConsoleSink {
     }
 }
 
+/// In-memory file sink exposing what was written (test-oriented).
 #[derive(Clone)]
 pub struct FileSink {
     path: Arc<PathBuf>,
@@ -56,6 +63,7 @@ pub struct FileSink {
 }
 
 impl FileSink {
+    /// Sink bound to a logical path.
     pub fn new(path: impl Into<PathBuf>) -> Self {
         Self {
             path: Arc::new(path.into()),
@@ -64,11 +72,13 @@ impl FileSink {
         }
     }
 
+    /// Clears previous contents on creation.
     pub fn truncate(mut self) -> Self {
         self.append = false;
         self
     }
 
+    /// Everything written so far.
     pub fn written(&self) -> String {
         self.contents
             .lock()
@@ -105,6 +115,7 @@ impl Sink for FileSink {
     }
 }
 
+/// Collects events for assertions.
 #[derive(Default)]
 pub struct MemorySink {
     events: Mutex<Vec<LogEvent>>,
@@ -124,10 +135,13 @@ impl Clone for MemorySink {
 }
 
 impl MemorySink {
+    /// An empty sink.
+    /// Defaults: Information level, no sinks.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Snapshot of collected events.
     pub fn events(&self) -> Vec<LogEvent> {
         self.events
             .lock()
@@ -135,6 +149,7 @@ impl MemorySink {
             .unwrap_or_default()
     }
 
+    /// Drops collected events.
     pub fn clear(&self) {
         if let Ok(mut guard) = self.events.lock() {
             guard.clear();
@@ -150,6 +165,7 @@ impl Sink for MemorySink {
     }
 }
 
+/// Emitting logger with level filtering, sinks and enrichments.
 pub struct Logger {
     minimum_level: Level,
     overrides: BTreeMap<String, Level>,
@@ -158,6 +174,7 @@ pub struct Logger {
     source_context: Option<String>,
 }
 
+/// Fluent builder producing a Logger.
 pub struct LoggerConfiguration {
     minimum_level: Level,
     overrides: BTreeMap<String, Level>,
@@ -177,30 +194,36 @@ impl Default for LoggerConfiguration {
 }
 
 impl LoggerConfiguration {
+    /// Defaults: Information level, no sinks.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Sets the global minimum level.
     pub fn minimum_level(mut self, level: Level) -> Self {
         self.minimum_level = level;
         self
     }
 
+    /// Per-source-context level override.
     pub fn override_level_for(mut self, source_context: impl Into<String>, level: Level) -> Self {
         self.overrides.insert(source_context.into(), level);
         self
     }
 
+    /// Adds a sink.
     pub fn write_to(mut self, sink: std::sync::Arc<dyn Sink>) -> Self {
         self.sinks.push(sink);
         self
     }
 
+    /// Adds a property attached to every event.
     pub fn enrich_with(mut self, name: impl Into<String>, value: impl Into<PropertyValue>) -> Self {
         self.enrichments.insert(name.into(), value.into());
         self
     }
 
+    /// Builds the logger.
     pub fn create(self) -> Logger {
         Logger {
             minimum_level: self.minimum_level,
@@ -213,6 +236,7 @@ impl LoggerConfiguration {
 }
 
 impl Logger {
+    /// Child logger tagged with a source context.
     pub fn for_context(&self, source_context: impl Into<String>) -> Logger {
         Logger {
             minimum_level: self.minimum_level,
@@ -223,6 +247,7 @@ impl Logger {
         }
     }
 
+    /// Whether the level passes the global or override threshold.
     pub fn enabled(&self, level: Level, source_context: Option<&str>) -> bool {
         let minimum = match source_context.and_then(|context| self.overrides.get(context)) {
             Some(override_level) => *override_level,
@@ -260,26 +285,32 @@ impl Logger {
         }
     }
 
+    /// Logs at Verbose.
     pub fn verbose(&self, template: &str, values: &[(&str, PropertyValue)]) {
         self.write(Level::Verbose, template, values);
     }
 
+    /// Logs at Debug.
     pub fn debug(&self, template: &str, values: &[(&str, PropertyValue)]) {
         self.write(Level::Debug, template, values);
     }
 
+    /// Logs at Information.
     pub fn information(&self, template: &str, values: &[(&str, PropertyValue)]) {
         self.write(Level::Information, template, values);
     }
 
+    /// Logs at Warning.
     pub fn warning(&self, template: &str, values: &[(&str, PropertyValue)]) {
         self.write(Level::Warning, template, values);
     }
 
+    /// Logs at Error.
     pub fn error(&self, template: &str, values: &[(&str, PropertyValue)]) {
         self.write(Level::Error, template, values);
     }
 
+    /// Logs at Fatal.
     pub fn fatal(&self, template: &str, values: &[(&str, PropertyValue)]) {
         self.write(Level::Fatal, template, values);
     }
@@ -292,6 +323,7 @@ fn now_unix_ms() -> u128 {
         .unwrap_or(0)
 }
 
+/// Converts a plain value into a property value.
 pub fn prop(value: impl Into<PropertyValue>) -> PropertyValue {
     value.into()
 }
